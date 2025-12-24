@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Maliwan Spinner</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;900&family=Orbitron:wght@500;900&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        /* [THEME CHANGE] เปลี่ยนชุดสีตรงนี้ครับ */
+        :root { 
+            --primary: #0066FF;      /* สีฟ้าสด (ปุ่ม/ขอบ) */
+            --primary-dark: #0044AA; /* สีฟ้าเข้ม (เงา/กดปุ่ม) */
+            --accent: #FF3300;       /* สีแดง (เบรก/เข็ม) */
+            --bg-glass: rgba(255, 255, 255, 0.85); /* พื้นหลังกระจกฝ้าสีขาว */
+            --text-main: #333333;    /* สีตัวหนังสือหลัก (เทาเข้ม) */
+            --text-light: #666666;   /* สีตัวหนังสือรอง */
+        }
+        
+        body { 
+            background: #F0F8FF; /* สีพื้นหลังสำรอง (AliceBlue) */
+            color: var(--text-main); 
+            font-family: 'Kanit', sans-serif; 
+            margin: 0; display: flex; height: 100vh; overflow: hidden;
+            
+            /* [THEME] ใช้ Gradient สีขาวทับรูปพื้นหลังเดิมเพื่อให้ดูสว่างขึ้น */
+            background-image: linear-gradient(rgba(255,255,255,0.85), rgba(220, 240, 255, 0.9)), url('main_bg.jpg');
+            background-size: cover; background-position: center;
+            transition: all 0.5s ease;
+        }
+
+        /* --- Sidebar (ปรับเป็นสีขาว) --- */
+        .sidebar { 
+            width: 320px; 
+            background: var(--bg-glass);
+            border-right: 3px solid var(--primary); 
+            padding: 20px; 
+            display: flex; flex-direction: column; gap: 10px; z-index: 100;
+            transition: margin-left 0.5s ease;
+            box-shadow: 5px 0 20px rgba(0,0,0,0.1); /* เงาบางๆ */
+            backdrop-filter: blur(10px);
+        }
+        body.presentation-mode .sidebar { margin-left: -350px; }
+        
+        /* Input Box สีขาวขอบฟ้า */
+        textarea { 
+            width: 100%; height: 100px; 
+            background: #fff; 
+            color: var(--text-main); 
+            border: 2px solid #ddd; 
+            padding: 10px; border-radius: 8px; font-size: 14px; resize: none; 
+            outline: none; transition: 0.3s;
+        }
+        textarea:focus { border-color: var(--primary); box-shadow: 0 0 10px rgba(0, 102, 255, 0.2); }
+
+        .winner-list { flex-grow: 1; overflow-y: auto; border-top: 2px solid #eee; margin-top: 10px; }
+        .winner-item { color: var(--text-main); font-size: 0.9rem; padding: 8px 0; border-bottom: 1px solid #eee; }
+        .winner-item span { color: var(--primary); font-weight: 900; }
+
+        /* --- Main Stage --- */
+        .stage { flex-grow: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; width: 100%; }
+        
+        /* Logo Shadows (ปรับเงาให้อ่อนลงเพราะพื้นหลังสว่าง) */
+        .brand-logo { 
+            position: absolute; top: 40px; right: 50px;
+            width: 200px; filter: drop-shadow(0 5px 10px rgba(0,0,0,0.2)); z-index: 50;
+        }
+
+        .acg-logo {
+            position: absolute; top: 40px; left: 50px;
+            width: 180px; filter: drop-shadow(0 5px 10px rgba(0,0,0,0.2)); z-index: 50;
+        }
+
+        /* Gauge (เพิ่มขอบขาวให้ตัดกับพื้นหลัง) */
+        .gauge-container {
+            position: relative; width: 500px; height: 500px;
+            background-image: url('pattern.png');
+            background-size: contain; background-repeat: no-repeat; background-position: center;
+            border-radius: 50%;
+            /* เงาเข้มขึ้นเพื่อให้หน้าปัดลอยเด่นออกมาจากพื้นขาว */
+            box-shadow: 0 20px 50px rgba(0,0,0,0.4), inset 0 0 40px rgba(0,0,0,0.8);
+            border: 5px solid #fff;
+        }
+        .needle { 
+            position: absolute; width: 6px; height: 180px; 
+            background: linear-gradient(to top, var(--accent) 50%, #fff 100%); 
+            top: 50%; left: 50%; transform-origin: bottom center; 
+            transform: translate(-50%, -100%) rotate(-120deg);
+            z-index: 10; border-radius: 50px 50px 0 0; 
+            filter: drop-shadow(0 0 5px rgba(0,0,0,0.5));
+            transition: transform 0.1s linear; 
+        }
+        .center-cap { 
+            width: 46px; height: 46px; background: #333; border: 3px solid var(--primary); 
+            border-radius: 50%; position: absolute; top: 50%; left: 50%; 
+            transform: translate(-50%, -50%); z-index: 11; box-shadow: 0 0 10px rgba(0,0,0,0.5);
+        }
+
+        /* Odometer (ปรับเป็นสีขาวขอบฟ้า) */
+        .odometer-box {
+            margin-top: -60px; 
+            background: #fff; 
+            border: 4px solid var(--primary); 
+            border-radius: 15px;
+            padding: 15px 40px; min-width: 450px; text-align: center;
+            box-shadow: 0 15px 30px rgba(0, 102, 255, 0.15);
+            z-index: 20; position: relative; overflow: hidden;
+        }
+        .odometer-label { color: var(--text-light); font-size: 0.9rem; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 5px; font-weight: bold; }
+        
+        #display-name {
+            font-family: 'Orbitron', monospace; font-size: 3rem; font-weight: 900; 
+            color: var(--text-main); /* เปลี่ยนตัวเลขเป็นสีเข้ม */
+            text-shadow: none; 
+            white-space: nowrap; height: 70px; line-height: 70px;
+            transition: filter 0.2s;
+        }
+        .blur-fast { filter: blur(3px); opacity: 0.7; transform: scale(1.02); color: var(--primary) !important; }
+
+        /* Controls (ปุ่มสีฟ้าสดใส) */
+        .btn-main {
+            margin-top: 40px; padding: 20px 70px; border-radius: 50px; border: none;
+            font-size: 1.8rem; font-weight: 900; text-transform: uppercase; cursor: pointer;
+            box-shadow: 0 10px 25px rgba(0, 102, 255, 0.4); font-family: 'Kanit';
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .btn-main:hover { transform: translateY(-3px); }
+        .btn-main:active { transform: translateY(2px); }
+
+        .btn-start { 
+            background: linear-gradient(to bottom, #4da6ff, var(--primary)); 
+            color: #fff; 
+        }
+        .btn-stop { 
+            background: linear-gradient(to bottom, #ff6666, var(--accent)); 
+            color: #fff; 
+            box-shadow: 0 10px 25px rgba(255, 51, 0, 0.4);
+            display: none; 
+        }
+        
+        /* Buttons Corner */
+        .corner-btn {
+            position: fixed; bottom: 20px;
+            background: #fff; color: var(--primary);
+            border: 2px solid var(--primary); padding: 10px; border-radius: 12px;
+            cursor: pointer; z-index: 200; transition: 0.3s; font-family: 'Kanit'; font-weight: bold;
+            display: flex; align-items: center; justify-content: center; width: 50px; height: 50px; font-size: 1.2rem;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        .corner-btn:hover { background: var(--primary); color: #fff; }
+        
+        .btn-mute { left: 20px; }
+        .btn-fullscreen { right: 20px; width: auto; padding: 0 25px; }
+
+        body.presentation-mode .corner-btn { opacity: 0.5; background: rgba(255,255,255,0.8); }
+        body.presentation-mode .corner-btn:hover { opacity: 1; background: var(--primary); }
+
+        #flash-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #fff; opacity: 0; pointer-events: none; z-index: 999; }
+        @keyframes flashAnim { 0% { opacity: 0; } 10% { opacity: 0.8; } 100% { opacity: 0; } }
+    </style>
+</head>
+<body>
+
+    <div id="flash-overlay"></div>
+    
+    <button class="corner-btn btn-mute" onclick="toggleMute()" title="Mute Sound">🔊</button>
+    <button class="corner-btn btn-fullscreen" onclick="togglePresentationMode()">⛶ FULLSCREEN</button>
+
+    <div class="sidebar">
+        <h3 style="color:var(--primary); margin:0;">SETUP SYSTEM</h3>
+        <textarea id="name-input" placeholder="วางรายชื่อที่นี่..."></textarea>
+        <div style="font-size:0.8rem; color:var(--text-light); margin-top:5px;">Remaining: <span id="count" style="color:var(--primary); font-weight:bold;">0</span></div>
+        <hr style="border-color:#eee; width:100%;">
+        <div style="font-size:0.9rem; color:var(--text-main); font-weight:bold;">WINNER HISTORY</div>
+        <div class="winner-list" id="history"></div>
+    </div>
+
+    <div class="stage">
+        <img src="logo2.jpeg" class="acg-logo" alt="ACG">
+        <img src="logo.jpg" class="brand-logo" alt="Autoclik" onerror="this.src='logo.png';">
+        
+        <div class="gauge-container">
+            <div class="needle" id="needle"></div>
+            <div class="center-cap"></div>
+        </div>
+        <div class="odometer-box">
+            <div class="odometer-label">LUCKY DRAW ODOMETER</div>
+            <div id="display-name">--- READY ---</div>
+        </div>
+        <button class="btn-main btn-start" id="btn-start" onclick="phase1RevUp()">START ENGINE</button>
+        <button class="btn-main btn-stop" id="btn-stop" onclick="phase2Drift()">BRAKE NOW</button>
+    </div>
+
+    <audio id="sfx-start" src="sound_start.mp3"></audio>
+    <audio id="sfx-rev" src="sound_rev.mp3" loop></audio>
+    <audio id="sfx-brake" src="sound_brake.mp3"></audio>
+    <audio id="sfx-win" src="sound_win.mp3"></audio>
+
+    <script>
+        let names = []; let isRunning = false; let animationFrameId; let isMuted = false;
+        const elName = document.getElementById('display-name'); 
+        const elNeedle = document.getElementById('needle');
+        const btnStart = document.getElementById('btn-start'); 
+        const btnStop = document.getElementById('btn-stop');
+        const flash = document.getElementById('flash-overlay');
+        const countDisplay = document.getElementById('count');
+
+        const sndStart = document.getElementById('sfx-start'); 
+        const sndRev = document.getElementById('sfx-rev');
+        const sndBrake = document.getElementById('sfx-brake'); 
+        const sndWin = document.getElementById('sfx-win');
+        const allSounds = [sndStart, sndRev, sndBrake, sndWin];
+
+        function toggleMute() {
+            isMuted = !isMuted;
+            allSounds.forEach(s => s.muted = isMuted);
+            document.querySelector('.btn-mute').innerText = isMuted ? "🔇" : "🔊";
+        }
+
+        function togglePresentationMode() {
+            document.body.classList.toggle('presentation-mode');
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(err => console.log(err));
+            } else if (document.exitFullscreen) {
+                document.exitFullscreen();
+            }
+        }
+
+        document.getElementById('name-input').addEventListener('input', updateCount);
+
+        function updateCount() {
+            const rawText = document.getElementById('name-input').value;
+            const list = rawText.split('\n').filter(t => t.trim() !== '');
+            countDisplay.innerText = list.length;
+            names = list;
+        }
+
+        function phase1RevUp() {
+            updateCount(); 
+            if(names.length === 0) return alert("⚠️ รายชื่อหมดแล้ว หรือยังไม่ได้ใส่รายชื่อครับ!");
+
+            isRunning = true;
+            btnStart.style.display = 'none';
+            btnStop.style.display = 'inline-block';
+            elName.style.color = 'var(--primary)'; // เปลี่ยนสีตอนวิ่งเป็นสีฟ้า
+            elName.classList.add('blur-fast');
+            
+            allSounds.forEach(s => s.volume = 1.0);
+
+            sndStart.currentTime = 0; sndStart.play();
+            setTimeout(() => { if(isRunning) sndRev.play(); }, 600);
+
+            let lastTime = 0;
+            const revLoop = (timestamp) => {
+                if(!isRunning) return;
+                if (timestamp - lastTime > 30) {
+                    elName.innerText = names[Math.floor(Math.random() * names.length)];
+                    lastTime = timestamp;
+                }
+                const vibration = 120 + Math.sin(timestamp / 20) * 5; 
+                elNeedle.style.transform = `translate(-50%, -100%) rotate(${vibration}deg)`;
+                animationFrameId = requestAnimationFrame(revLoop);
+            };
+            animationFrameId = requestAnimationFrame(revLoop);
+        }
+
+        function phase2Drift() {
+            if(!isRunning) return;
+            cancelAnimationFrame(animationFrameId);
+
+            sndRev.pause(); sndRev.currentTime = 0; sndBrake.play();
+            
+            let startTime = null;
+            let duration = 3000;
+            let startAngle = 120;
+            let endAngle = -120;
+
+            const brakeLoop = (timestamp) => {
+                if (!startTime) startTime = timestamp;
+                const elapsed = timestamp - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const ease = 1 - Math.pow(1 - progress, 3);
+                
+                const currentAngle = startAngle + (endAngle - startAngle) * ease;
+                elNeedle.style.transform = `translate(-50%, -100%) rotate(${currentAngle}deg)`;
+
+                if (Math.random() > ease * 0.8) { 
+                     elName.innerText = names[Math.floor(Math.random() * names.length)];
+                }
+
+                if (progress < 1) {
+                    if(progress > 0.8) elName.classList.remove('blur-fast');
+                    requestAnimationFrame(brakeLoop);
+                } else {
+                    finalizeWinner();
+                }
+            };
+            requestAnimationFrame(brakeLoop);
+        }
+
+        function finalizeWinner() {
+            const winnerIndex = Math.floor(Math.random() * names.length);
+            const winnerName = names[winnerIndex];
+            phase3Finish(winnerName);
+        }
+
+        function phase3Finish(winnerName) {
+            isRunning = false;
+            elName.innerText = winnerName; 
+            elName.style.color = "var(--text-main)"; // จบแล้วกลับเป็นสีเข้ม
+            elName.classList.remove('blur-fast');
+            elNeedle.style.transform = `translate(-50%, -100%) rotate(-120deg)`;
+            
+            flash.style.animation = "flashAnim 0.5s ease-out";
+            setTimeout(() => { flash.style.animation = ""; }, 500);
+            confetti({ particleCount: 250, spread: 100, origin: { y: 0.7 }, colors: ['#0066FF', '#FFCC00', '#FFF'] }); // Confetti สีฟ้า-เหลือง
+            
+            sndStart.pause(); sndStart.currentTime = 0;
+            sndRev.pause(); sndRev.currentTime = 0;
+            sndBrake.pause(); sndBrake.currentTime = 0;
+            
+            sndWin.currentTime = 0;
+            sndWin.volume = 1.0;
+            sndWin.play();
+            
+            const div = document.createElement('div'); div.className = 'winner-item'; div.innerHTML = `🏆 <span>${winnerName}</span>`;
+            document.getElementById('history').prepend(div);
+            
+            const initialCount = names.length;
+            names = names.filter(n => n !== winnerName);
+            
+            document.getElementById('name-input').value = names.join('\n');
+            updateCount();
+
+            btnStart.style.display = 'inline-block'; btnStart.innerText = "NEXT RUN"; btnStop.style.display = 'none';
+        }
+    </script>
+</body>
+</html>
